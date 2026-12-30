@@ -16,8 +16,11 @@
 <style>
 *{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
 html,body{height:100%;overflow:hidden;background:#0d1330;overscroll-behavior:none}
-body{font-family:-apple-system,"SF Pro Display",system-ui,sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
-#ecran{position:fixed;inset:0;touch-action:none;overflow:hidden;color:#fff}
+/* iOS 26+ : l'app installée reçoit une hauteur trop courte (WebKit 301108). Une page aussi haute que l'écran corrige cela. */
+html.installee,html.installee body{height:min(100lvh,calc(100% + var(--haut,env(safe-area-inset-top))))}
+html.installee body{height:100%}
+body{position:relative;font-family:-apple-system,"SF Pro Display",system-ui,sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#ecran{position:absolute;inset:0;touch-action:none;overflow:hidden;color:#fff}
 #fond,#calque{position:absolute;inset:0;width:100%;height:100%;display:block}
 #calque{opacity:0;pointer-events:none}
 #date,#heure{position:absolute;left:0;right:0;text-align:center;white-space:nowrap;line-height:1;pointer-events:none}
@@ -33,7 +36,7 @@ body{font-family:-apple-system,"SF Pro Display",system-ui,sans-serif;-webkit-use
 #zoneVue{position:absolute;border:2px dashed #ffd60a;background:rgba(255,214,10,.18);opacity:0;transition:opacity .4s;pointer-events:none}
 [hidden]{display:none!important}
 
-#reglages{position:fixed;left:0;right:0;bottom:0;height:56%;background:#1c1c1e;color:#f5f5f7;border-radius:18px 18px 0 0;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:0 18px calc(24px + env(safe-area-inset-bottom));font-size:16px;line-height:1.4;box-shadow:0 -8px 30px rgba(0,0,0,.45)}
+#reglages{position:absolute;left:0;right:0;bottom:0;height:56%;background:#1c1c1e;color:#f5f5f7;border-radius:18px 18px 0 0;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:0 18px calc(24px + env(safe-area-inset-bottom));font-size:16px;line-height:1.4;box-shadow:0 -8px 30px rgba(0,0,0,.45)}
 #tete{position:sticky;top:0;background:#1c1c1e;display:flex;justify-content:space-between;align-items:center;padding:14px 0 10px;z-index:2}
 h1{font-size:19px;font-weight:650}
 h2{font-size:15px;font-weight:600;color:#a9a9b2;margin:24px 0 6px}
@@ -128,6 +131,7 @@ p.aide{color:#b9b9c2;font-size:14.5px;margin:6px 0}
   <h2>Gestes cachés</h2>
   <p class="aide">Appui long (1,5 s) en haut à gauche : le tour est réarmé.<br>Appui long (1,5 s) en haut à droite : retour à ces réglages.<br>Pour quitter : balayez vers le haut, comme d'habitude.</p>
   <button class="large" id="defaut">Rétablir les réglages d'origine</button>
+  <p class="aide">Version 2</p>
 </div>
 
 <script>
@@ -145,8 +149,7 @@ let R = {...DEFAUT};
 try { R = {...DEFAUT, ...JSON.parse(lire('reglages') || '{}')}; } catch {}
 let image = null;
 const INSTALLEE = NATIF || navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
-/* Certains iOS réservent une bande en haut : on la compte pour que la capture reste à la bonne place. */
-const bande = () => NATIF || !INSTALLEE ? 0 : Math.max(0, Math.min(90, screen.height - innerHeight));
+if (INSTALLEE && !NATIF) document.documentElement.classList.add('installee');
 
 /* ---------- Heure ---------- */
 const minute = () => Math.floor(Date.now() / 60000);
@@ -206,9 +209,9 @@ function couvrir(ctx, L, H) {
   ctx.drawImage(image, (L - l) / 2, R.mode === 'capture' ? H - h : (H - h) / 2, l, h);
 }
 /* Efface l'heure : la zone est remplie en prolongeant les couleurs de son contour. */
-function effacer(cv, ctx, b) {
-  const L = cv.width, H = cv.height + b, pas = Math.max(4, Math.round(L / 130));
-  const x0 = Math.round(L * .03), y0 = Math.max(0, Math.round(H * R.zHaut / 100 - b));
+function effacer(cv, ctx) {
+  const L = cv.width, H = cv.height, pas = Math.max(4, Math.round(L / 130));
+  const x0 = Math.round(L * .03), y0 = Math.round(H * R.zHaut / 100);
   const nx = Math.floor(L * .94 / pas), ny = Math.floor(H * (Math.max(R.zBas, R.zHaut + 3) - R.zHaut) / 100 / pas);
   const mini = document.createElement('canvas'); mini.width = nx; mini.height = ny;
   const mc = mini.getContext('2d', {willReadFrequently:true});
@@ -235,22 +238,21 @@ function effacer(cv, ctx, b) {
   ctx.drawImage(mini, x0, y0, nx * pas, ny * pas);
 }
 /* Version web : la vraie barre d'état s'affiche déjà, on retire celle de la capture. */
-function effacerBarre(cv, ctx, b) {
-  const y = Math.round((cv.height + b) * .066 - b);
-  if (y < 2) return;
+function effacerBarre(cv, ctx) {
+  const y = Math.round(cv.height * .066);
   const m = document.createElement('canvas'); m.width = 12; m.height = 1;
   const c = m.getContext('2d'); c.imageSmoothingQuality = 'high';
   c.drawImage(cv, 0, y, cv.width, 3, 0, 0, 12, 1);
   ctx.imageSmoothingQuality = 'high'; ctx.drawImage(m, 0, 0, 12, 1, 0, 0, cv.width, y + 1);
 }
-/* La bande du haut prend la couleur du fond. */
+/* Si iOS laisse malgré tout une bande, elle prend la couleur de l'image à cet endroit. */
 function teinter(cv) {
   if (NATIF) return;
   const m = document.createElement('canvas'); m.width = m.height = 1;
-  const c = m.getContext('2d'); c.drawImage(cv, 0, 0, cv.width, 6, 0, 0, 1, 1);
-  const [r, v, b] = c.getImageData(0, 0, 1, 1).data, t = `rgb(${r},${v},${b})`;
-  document.documentElement.style.background = document.body.style.background = t;
-  document.querySelector('meta[name=theme-color]').content = t;
+  const c = m.getContext('2d', {willReadFrequently:true});
+  const teinte = y => { c.drawImage(cv, 0, y, cv.width, 6, 0, 0, 1, 1); return `rgb(${[...c.getImageData(0, 0, 1, 1).data].slice(0, 3)})`; };
+  document.documentElement.style.background = document.body.style.background = teinte(cv.height - 6);
+  document.querySelector('meta[name=theme-color]').content = teinte(0);
 }
 function peindre() {
   const r = $('ecran').getBoundingClientRect(), d = Math.min(3, devicePixelRatio || 1);
@@ -259,19 +261,18 @@ function peindre() {
     const ctx = cv.getContext('2d');
     if (id === 'calque' && R.mode !== 'capture') continue;
     couvrir(ctx, cv.width, cv.height);
-    const b = Math.round(bande() * d);
-    if (id === 'fond' && R.mode === 'capture' && image) { if (!NATIF) effacerBarre(cv, ctx, b); effacer(cv, ctx, b); }
+    if (id === 'fond' && R.mode === 'capture' && image) { if (!NATIF) effacerBarre(cv, ctx); effacer(cv, ctx); }
     if (id === 'fond') teinter(cv);
   }
 }
 function habiller() {
-  const L = innerWidth, b = bande(), H = $('ecran').getBoundingClientRect().height + b, h = $('heure').style, d = $('date').style;
+  const L = innerWidth, H = $('ecran').getBoundingClientRect().height, h = $('heure').style, d = $('date').style;
   h.fontFamily = d.fontFamily = POLICES[R.police] || POLICES.std;
   h.color = d.color = R.couleur; h.opacity = d.opacity = R.opacite / 100;
   h.fontSize = L * R.hTaille / 100 + 'px'; h.fontWeight = R.hGras; h.letterSpacing = R.hEsp / 100 + 'em';
-  h.top = H * R.hY / 100 - b + 'px'; h.transform = `translateY(-50%) scaleY(${R.hEtire / 100})`;
+  h.top = H * R.hY / 100 + 'px'; h.transform = `translateY(-50%) scaleY(${R.hEtire / 100})`;
   d.fontSize = L * R.dTaille / 100 + 'px'; d.fontWeight = 600;
-  d.top = H * R.dY / 100 - b + 'px'; d.transform = 'translateY(-50%)';
+  d.top = H * R.dY / 100 + 'px'; d.transform = 'translateY(-50%)';
   const capture = R.mode === 'capture';
   $('lampe').hidden = $('photo').hidden = capture || !R.icones;
   $('barre').hidden = capture || !NATIF;
@@ -328,7 +329,7 @@ $('fermer').onclick = () => {
 
 /* ---------- Gestes ---------- */
 function rectZone() {
-  const L = innerWidth, H = innerHeight;
+  const L = innerWidth, H = $('ecran').clientHeight;
   return {bas:[0, H*2/3, L, H], bg:[0, H*.75, L*.45, H], bd:[L*.55, H*.75, L, H], tout:[0, 0, L, H]}[R.zone] || [0, H*2/3, L, H];
 }
 function montrerZone() {
@@ -363,7 +364,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) { clearTimeout(minuteur); return; }
   armer(); veiller();
 });
-addEventListener('resize', () => { peindre(); habiller(); });
+new ResizeObserver(() => { peindre(); habiller(); }).observe($('ecran'));
 
 /* ---------- Hors connexion ---------- */
 if (!NATIF) {

@@ -1,5 +1,5 @@
 // Garde toute l'app dans le téléphone : après la première ouverture, Internet n'est plus nécessaire.
-const CACHE = 'horloge-1';
+const CACHE = 'horloge-2';
 const FICHIERS = ['./', 'manifest.webmanifest', 'icone-180.png', 'icone-512.png'];
 self.addEventListener('install', e => e.waitUntil(
   caches.open(CACHE).then(c => c.addAll(FICHIERS.map(f => new Request(f, {cache:'reload'})))).then(() => self.skipWaiting())));
