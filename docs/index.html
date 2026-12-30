@@ -9,7 +9,10 @@
 <meta name="apple-mobile-web-app-title" content="Horloge">
 <meta name="theme-color" content="#0d1330">
 <meta name="format-detection" content="telephone=no,date=no">
+<meta name="robots" content="noindex">
 <title>Horloge</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icone-180.png">
 <style>
 *{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
 html,body{height:100%;overflow:hidden;background:#0d1330;overscroll-behavior:none}
@@ -45,6 +48,8 @@ select,input[type=text]{font:inherit;font-size:16px;background:#303034;color:#ff
 input[type=checkbox]{width:24px;height:24px;accent-color:#3b95ff}
 input[type=color]{width:52px;height:34px;border:0;background:none;padding:0}
 p.aide{color:#b9b9c2;font-size:14.5px;margin:6px 0}
+#installer{background:#3a3209;border-radius:12px;padding:12px 14px;font-size:15px}
+#installer ol{padding-left:20px;margin:6px 0}
 #info{color:#ffd60a;font-size:14.5px;min-height:1.4em}
 :focus-visible{outline:2px solid #3b95ff;outline-offset:2px}
 </style>
@@ -67,6 +72,12 @@ p.aide{color:#b9b9c2;font-size:14.5px;margin:6px 0}
 
 <div id="reglages" hidden>
   <div id="tete"><h1>Réglages</h1><button class="principal" id="fermer">Prêt pour le tour</button></div>
+  <div id="installer" hidden>
+    <strong>Avant tout, installez l'app :</strong>
+    <ol><li>Touchez Partager, en bas de Safari (ou « ••• », puis Partager).</li><li>Choisissez « Sur l'écran d'accueil », puis « Ajouter ».</li><li>Fermez Safari et ouvrez « Horloge » depuis l'écran d'accueil, avec Internet cette première fois.</li></ol>
+    Faites vos réglages dans l'app installée : ceux faits ici ne seront pas repris.
+  </div>
+  <p id="hors" class="aide" hidden></p>
   <p id="info" role="status"></p>
 
   <h2>Image de fond</h2>
@@ -133,6 +144,9 @@ const ecrire = (k,v) => { try { localStorage.setItem(k,v); return true; } catch 
 let R = {...DEFAUT};
 try { R = {...DEFAUT, ...JSON.parse(lire('reglages') || '{}')}; } catch {}
 let image = null;
+const INSTALLEE = NATIF || navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+/* Certains iOS réservent une bande en haut : on la compte pour que la capture reste à la bonne place. */
+const bande = () => NATIF || !INSTALLEE ? 0 : Math.max(0, Math.min(90, screen.height - innerHeight));
 
 /* ---------- Heure ---------- */
 const minute = () => Math.floor(Date.now() / 60000);
@@ -189,12 +203,12 @@ function couvrir(ctx, L, H) {
     ctx.fillStyle = g; ctx.fillRect(0, 0, L, H); return;
   }
   const e = Math.max(L / image.width, H / image.height), l = image.width * e, h = image.height * e;
-  ctx.drawImage(image, (L - l) / 2, (H - h) / 2, l, h);
+  ctx.drawImage(image, (L - l) / 2, R.mode === 'capture' ? H - h : (H - h) / 2, l, h);
 }
 /* Efface l'heure : la zone est remplie en prolongeant les couleurs de son contour. */
-function effacer(cv, ctx) {
-  const L = cv.width, H = cv.height, pas = Math.max(4, Math.round(L / 130));
-  const x0 = Math.round(L * .03), y0 = Math.round(H * R.zHaut / 100);
+function effacer(cv, ctx, b) {
+  const L = cv.width, H = cv.height + b, pas = Math.max(4, Math.round(L / 130));
+  const x0 = Math.round(L * .03), y0 = Math.max(0, Math.round(H * R.zHaut / 100 - b));
   const nx = Math.floor(L * .94 / pas), ny = Math.floor(H * (Math.max(R.zBas, R.zHaut + 3) - R.zHaut) / 100 / pas);
   const mini = document.createElement('canvas'); mini.width = nx; mini.height = ny;
   const mc = mini.getContext('2d', {willReadFrequently:true});
@@ -220,6 +234,24 @@ function effacer(cv, ctx) {
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(mini, x0, y0, nx * pas, ny * pas);
 }
+/* Version web : la vraie barre d'état s'affiche déjà, on retire celle de la capture. */
+function effacerBarre(cv, ctx, b) {
+  const y = Math.round((cv.height + b) * .066 - b);
+  if (y < 2) return;
+  const m = document.createElement('canvas'); m.width = 12; m.height = 1;
+  const c = m.getContext('2d'); c.imageSmoothingQuality = 'high';
+  c.drawImage(cv, 0, y, cv.width, 3, 0, 0, 12, 1);
+  ctx.imageSmoothingQuality = 'high'; ctx.drawImage(m, 0, 0, 12, 1, 0, 0, cv.width, y + 1);
+}
+/* La bande du haut prend la couleur du fond. */
+function teinter(cv) {
+  if (NATIF) return;
+  const m = document.createElement('canvas'); m.width = m.height = 1;
+  const c = m.getContext('2d'); c.drawImage(cv, 0, 0, cv.width, 6, 0, 0, 1, 1);
+  const [r, v, b] = c.getImageData(0, 0, 1, 1).data, t = `rgb(${r},${v},${b})`;
+  document.documentElement.style.background = document.body.style.background = t;
+  document.querySelector('meta[name=theme-color]').content = t;
+}
 function peindre() {
   const r = $('ecran').getBoundingClientRect(), d = Math.min(3, devicePixelRatio || 1);
   for (const id of ['fond', 'calque']) {
@@ -227,17 +259,19 @@ function peindre() {
     const ctx = cv.getContext('2d');
     if (id === 'calque' && R.mode !== 'capture') continue;
     couvrir(ctx, cv.width, cv.height);
-    if (id === 'fond' && R.mode === 'capture' && image) effacer(cv, ctx);
+    const b = Math.round(bande() * d);
+    if (id === 'fond' && R.mode === 'capture' && image) { if (!NATIF) effacerBarre(cv, ctx, b); effacer(cv, ctx, b); }
+    if (id === 'fond') teinter(cv);
   }
 }
 function habiller() {
-  const L = innerWidth, H = $('ecran').getBoundingClientRect().height, h = $('heure').style, d = $('date').style;
+  const L = innerWidth, b = bande(), H = $('ecran').getBoundingClientRect().height + b, h = $('heure').style, d = $('date').style;
   h.fontFamily = d.fontFamily = POLICES[R.police] || POLICES.std;
   h.color = d.color = R.couleur; h.opacity = d.opacity = R.opacite / 100;
   h.fontSize = L * R.hTaille / 100 + 'px'; h.fontWeight = R.hGras; h.letterSpacing = R.hEsp / 100 + 'em';
-  h.top = H * R.hY / 100 + 'px'; h.transform = `translateY(-50%) scaleY(${R.hEtire / 100})`;
+  h.top = H * R.hY / 100 - b + 'px'; h.transform = `translateY(-50%) scaleY(${R.hEtire / 100})`;
   d.fontSize = L * R.dTaille / 100 + 'px'; d.fontWeight = 600;
-  d.top = H * R.dY / 100 + 'px'; d.transform = 'translateY(-50%)';
+  d.top = H * R.dY / 100 - b + 'px'; d.transform = 'translateY(-50%)';
   const capture = R.mode === 'capture';
   $('lampe').hidden = $('photo').hidden = capture || !R.icones;
   $('barre').hidden = capture || !NATIF;
@@ -330,6 +364,21 @@ document.addEventListener('visibilitychange', () => {
   armer(); veiller();
 });
 addEventListener('resize', () => { peindre(); habiller(); });
+
+/* ---------- Hors connexion ---------- */
+if (!NATIF) {
+  $('installer').hidden = INSTALLEE;
+  if (INSTALLEE) {
+    const dire = t => { $('hors').hidden = false; $('hors').textContent = t; };
+    if (!('serviceWorker' in navigator)) dire('Ce téléphone ne permet pas l’usage sans Internet.');
+    else {
+      dire('Enregistrement dans le téléphone…');
+      navigator.serviceWorker.register('sw.js').catch(() => { if (!navigator.serviceWorker.controller) dire('Pas encore disponible sans Internet : rouvrez l’app avec une connexion.'); });
+      navigator.serviceWorker.ready.then(() => dire('✓ L’app fonctionne maintenant sans Internet.'));
+      navigator.storage?.persist?.().catch(() => {});
+    }
+  }
+}
 
 (async () => {
   habiller(); armer(); peindre(); veiller();

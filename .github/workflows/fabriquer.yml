@@ -1,6 +1,7 @@
 name: Fabriquer l'app iPhone
 on:
   push:
+    paths: [App/**, docs/index.html, project.yml, .github/**]
   workflow_dispatch:
 jobs:
   ipa:
