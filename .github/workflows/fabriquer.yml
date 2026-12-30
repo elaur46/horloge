@@ -1,0 +1,27 @@
+name: Fabriquer l'app iPhone
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  ipa:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen
+      - run: xcodegen generate
+      - name: Compiler
+        run: |
+          xcodebuild -project Horloge.xcodeproj -scheme Horloge -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+      - name: Emballer
+        run: |
+          mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/Horloge.app Payload/
+          zip -qry Horloge.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Horloge-iPhone
+          path: Horloge.ipa
+          if-no-files-found: error

@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Horloge">
+<meta name="theme-color" content="#0d1330">
+<meta name="format-detection" content="telephone=no,date=no">
+<title>Horloge</title>
+<style>
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;overflow:hidden;background:#0d1330;overscroll-behavior:none}
+body{font-family:-apple-system,"SF Pro Display",system-ui,sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#ecran{position:fixed;inset:0;touch-action:none;overflow:hidden;color:#fff}
+#fond,#calque{position:absolute;inset:0;width:100%;height:100%;display:block}
+#calque{opacity:0;pointer-events:none}
+#date,#heure{position:absolute;left:0;right:0;text-align:center;white-space:nowrap;line-height:1;pointer-events:none}
+#heure{display:flex;justify-content:center}
+.c{position:relative;display:inline-block}
+.c.sort{position:absolute;left:0;right:0;text-align:center}
+@keyframes entre{from{transform:translateY(-.22em);opacity:0;filter:blur(5px)}to{transform:none;opacity:1;filter:none}}
+@keyframes sort{from{transform:none;opacity:1;filter:none}to{transform:translateY(.22em);opacity:0;filter:blur(5px)}}
+#barre{position:absolute;top:2.4%;left:0;right:0;padding:0 8%;display:flex;justify-content:space-between;align-items:center;font-size:16px;font-weight:600;pointer-events:none}
+#barre span:last-child{display:flex;gap:6px;align-items:center}
+.rond{position:absolute;bottom:5.4%;width:50px;height:50px;border-radius:50%;background:rgba(40,40,50,.42);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);display:grid;place-items:center;pointer-events:none}
+#lampe{left:12%}#photo{right:12%}
+#zoneVue{position:absolute;border:2px dashed #ffd60a;background:rgba(255,214,10,.18);opacity:0;transition:opacity .4s;pointer-events:none}
+[hidden]{display:none!important}
+
+#reglages{position:fixed;left:0;right:0;bottom:0;height:56%;background:#1c1c1e;color:#f5f5f7;border-radius:18px 18px 0 0;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:0 18px calc(24px + env(safe-area-inset-bottom));font-size:16px;line-height:1.4;box-shadow:0 -8px 30px rgba(0,0,0,.45)}
+#tete{position:sticky;top:0;background:#1c1c1e;display:flex;justify-content:space-between;align-items:center;padding:14px 0 10px;z-index:2}
+h1{font-size:19px;font-weight:650}
+h2{font-size:15px;font-weight:600;color:#a9a9b2;margin:24px 0 6px}
+button,.bouton{font:inherit;font-weight:600;border:0;border-radius:11px;padding:11px 16px;background:#3a3a3e;color:#fff;display:inline-block;text-align:center;cursor:pointer}
+.principal{background:#0a6fe0}
+.large{display:block;width:100%;margin-top:8px}
+.ligne{display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:46px;border-bottom:1px solid #303034}
+.ligne label{flex:0 0 40%}
+.ligne input[type=range]{flex:1;min-width:0;accent-color:#3b95ff}
+.ligne output{flex:0 0 50px;text-align:right;color:#b9b9c2;font-variant-numeric:tabular-nums}
+select,input[type=text]{font:inherit;font-size:16px;background:#303034;color:#fff;border:0;border-radius:9px;padding:9px 10px;min-width:0;flex:1}
+input[type=checkbox]{width:24px;height:24px;accent-color:#3b95ff}
+input[type=color]{width:52px;height:34px;border:0;background:none;padding:0}
+p.aide{color:#b9b9c2;font-size:14.5px;margin:6px 0}
+#info{color:#ffd60a;font-size:14.5px;min-height:1.4em}
+:focus-visible{outline:2px solid #3b95ff;outline-offset:2px}
+</style>
+</head>
+<body>
+<div id="ecran">
+  <canvas id="fond"></canvas>
+  <canvas id="calque"></canvas>
+  <div id="barre"><span id="operateur"></span><span>
+    <svg width="18" height="12" fill="#fff"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5.5" width="3" height="6.5" rx="1"/><rect x="10" y="3" width="3" height="9" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg>
+    <svg width="17" height="12" viewBox="0 0 17 12" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><path d="M1.5 4.2a10 10 0 0 1 14 0M4.2 7.1a6 6 0 0 1 8.6 0"/><circle cx="8.5" cy="10.2" r=".8" fill="#fff"/></svg>
+    <svg width="27" height="13"><rect x=".5" y=".5" width="23" height="12" rx="3.6" fill="none" stroke="#fff" stroke-opacity=".5"/><rect x="2" y="2" width="16" height="9" rx="2.2" fill="#fff"/><rect x="25" y="4.3" width="1.6" height="4.4" rx=".8" fill="#fff" opacity=".5"/></svg>
+  </span></div>
+  <div id="date"></div>
+  <div id="heure"></div>
+  <div class="rond" id="lampe"><svg width="24" height="26" viewBox="0 0 24 26" fill="#fff"><path d="M7 2h10v3H7zM7 7h10c0 3-2.4 3.6-2.4 6.500V23a1 1 0 0 1-1 1h-3.200a1 1 0 0 1-1-1v-9.500C9.400 10.600 7 10 7 7z"/></svg></div>
+  <div class="rond" id="photo"><svg width="26" height="22" viewBox="0 0 26 22"><path fill="#fff" fill-rule="evenodd" d="M8.500 2h9l1.800 3H23a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h3.700zM13 7.500a5 5 0 1 0 0 10 5 5 0 0 0 0-10zm0 2a3 3 0 1 1 0 6 3 3 0 0 1 0-6z"/></svg></div>
+  <div id="zoneVue"></div>
+</div>
+
+<div id="reglages" hidden>
+  <div id="tete"><h1>Réglages</h1><button class="principal" id="fermer">Prêt pour le tour</button></div>
+  <p id="info" role="status"></p>
+
+  <h2>Image de fond</h2>
+  <label class="bouton large" for="fCapture">Importer une capture de mon verrouillage</label>
+  <input type="file" id="fCapture" accept="image/*" hidden>
+  <p class="aide">L'heure et la date de la capture sont effacées, puis redessinées. Tout le reste est conservé tel quel.</p>
+  <label class="bouton large" for="fPhoto">Importer la photo seule</label>
+  <input type="file" id="fPhoto" accept="image/*" hidden>
+  <p class="aide">À préférer si la photo est très détaillée derrière l'heure.</p>
+
+  <div id="blocCapture">
+    <h2>Caler l'heure sur la capture</h2>
+    <div class="ligne"><label for="comparer">Voir l'original</label><input type="range" id="comparer" min="0" max="100" value="0"><output></output></div>
+    <div class="ligne"><label for="zHaut">Effacer depuis</label><input type="range" id="zHaut" data-k="zHaut" min="4" max="30" step=".25"><output></output></div>
+    <div class="ligne"><label for="zBas">Effacer jusqu'à</label><input type="range" id="zBas" data-k="zBas" min="12" max="60" step=".25"><output></output></div>
+  </div>
+
+  <h2>Heure</h2>
+  <div class="ligne"><label for="police">Police</label><select id="police" data-k="police"><option value="std">Standard</option><option value="rond">Arrondie</option><option value="serif">À empattements</option></select></div>
+  <div class="ligne"><label for="hTaille">Taille</label><input type="range" id="hTaille" data-k="hTaille" min="14" max="40" step=".1"><output></output></div>
+  <div class="ligne"><label for="hEtire">Hauteur</label><input type="range" id="hEtire" data-k="hEtire" min="80" max="280"><output></output></div>
+  <div class="ligne"><label for="hGras">Épaisseur</label><input type="range" id="hGras" data-k="hGras" min="100" max="900" step="10"><output></output></div>
+  <div class="ligne"><label for="hY">Position</label><input type="range" id="hY" data-k="hY" min="8" max="50" step=".1"><output></output></div>
+  <div class="ligne"><label for="hEsp">Espacement</label><input type="range" id="hEsp" data-k="hEsp" min="-8" max="8" step=".25"><output></output></div>
+
+  <h2>Date</h2>
+  <div class="ligne"><label for="dTaille">Taille</label><input type="range" id="dTaille" data-k="dTaille" min="3" max="9" step=".05"><output></output></div>
+  <div class="ligne"><label for="dY">Position</label><input type="range" id="dY" data-k="dY" min="5" max="40" step=".1"><output></output></div>
+  <div class="ligne"><label for="dFormat">Format</label><select id="dFormat" data-k="dFormat"><option value="long">mercredi 30 décembre</option><option value="court">mer. 30 déc.</option></select></div>
+  <div class="ligne"><label for="dMaj">Majuscule au jour</label><input type="checkbox" id="dMaj" data-k="dMaj"></div>
+
+  <h2>Couleur</h2>
+  <div class="ligne"><label for="couleur">Heure et date</label><input type="color" id="couleur" data-k="couleur"></div>
+  <div class="ligne"><label for="opacite">Opacité</label><input type="range" id="opacite" data-k="opacite" min="30" max="100"><output></output></div>
+
+  <div id="blocPhoto">
+    <h2>Éléments dessinés</h2>
+    <div class="ligne"><label for="icones">Lampe et appareil photo</label><input type="checkbox" id="icones" data-k="icones"></div>
+    <div class="ligne"><label for="oper">Opérateur affiché</label><input type="text" id="oper" data-k="oper" maxlength="16"></div>
+  </div>
+
+  <h2>Déroulé du tour</h2>
+  <div class="ligne"><label for="avance">Minutes d'avance</label><input type="range" id="avance" data-k="avance" min="1" max="15"><output></output></div>
+  <div class="ligne"><label for="delai">Délai (secondes)</label><input type="range" id="delai" data-k="delai" min="1" max="30"><output></output></div>
+  <div class="ligne"><label for="rythme">Rythme (ms)</label><input type="range" id="rythme" data-k="rythme" min="200" max="1500" step="50"><output></output></div>
+  <div class="ligne"><label for="zone">Zone à toucher</label><select id="zone" data-k="zone"><option value="bas">Tiers du bas</option><option value="bg">Coin bas gauche</option><option value="bd">Coin bas droit</option><option value="tout">Tout l'écran</option></select></div>
+
+  <h2>Gestes cachés</h2>
+  <p class="aide">Appui long (1,5 s) en haut à gauche : le tour est réarmé.<br>Appui long (1,5 s) en haut à droite : retour à ces réglages.<br>Pour quitter : balayez vers le haut, comme d'habitude.</p>
+  <button class="large" id="defaut">Rétablir les réglages d'origine</button>
+</div>
+
+<script>
+(() => {
+'use strict';
+const $ = id => document.getElementById(id);
+const NATIF = !!window.__NATIF__;
+const DEFAUT = {mode:'aucun',zHaut:8,zBas:26,police:'std',hTaille:25.5,hEtire:100,hGras:560,hY:18.2,hEsp:-1,
+  dTaille:5.7,dY:11.4,dFormat:'long',dMaj:false,couleur:'#ffffff',opacite:96,icones:true,oper:'Orange F',
+  avance:3,delai:5,rythme:450,zone:'bas'};
+const POLICES = {std:'-apple-system,"SF Pro Display","Inter Display",system-ui,sans-serif',rond:'ui-rounded,"SF Pro Rounded",-apple-system,sans-serif',serif:'ui-serif,"New York",Georgia,serif'};
+const lire = k => { try { return localStorage.getItem(k); } catch { return null; } };
+const ecrire = (k,v) => { try { localStorage.setItem(k,v); return true; } catch { return false; } };
+let R = {...DEFAUT};
+try { R = {...DEFAUT, ...JSON.parse(lire('reglages') || '{}')}; } catch {}
+let image = null;
+
+/* ---------- Heure ---------- */
+const minute = () => Math.floor(Date.now() / 60000);
+let etat = 'arme', affichee = 0, minuteur = 0, enReglage = false;
+const texte = m => { const d = new Date(m * 60000); return String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0'); };
+
+function montrer(m, anime) {
+  const h = $('heure'), t = texte(m);
+  affichee = m;
+  if (h.dataset.t !== t) {
+    const avant = h.dataset.t || '';
+    h.dataset.t = t;
+    const duree = Math.min(320, R.rythme * .7);
+    h.replaceChildren(...[...t].map((car, i) => {
+      const boite = document.createElement('span'), neuf = document.createElement('span');
+      boite.className = 'c'; neuf.className = 'c'; neuf.textContent = car; boite.append(neuf);
+      if (anime && avant[i] !== car) {
+        const vieux = document.createElement('span');
+        vieux.className = 'c sort'; vieux.textContent = avant[i];
+        vieux.style.animation = `sort ${duree}ms ease-in-out both`;
+        neuf.style.animation = `entre ${duree}ms ease-in-out both`;
+        boite.append(vieux);
+      }
+      return boite;
+    }));
+  }
+  let j = new Intl.DateTimeFormat('fr-FR', R.dFormat === 'court' ? {weekday:'short',day:'numeric',month:'short'} : {weekday:'long',day:'numeric',month:'long'}).format(new Date(m * 60000));
+  if (R.dMaj) j = j[0].toUpperCase() + j.slice(1);
+  $('date').textContent = j;
+}
+function actualiser() {
+  if (etat === 'arme' || etat === 'compte') montrer(minute() + R.avance);
+  else if (etat === 'fini') montrer(minute());
+}
+function armer() { clearTimeout(minuteur); etat = 'arme'; actualiser(); }
+function declencher() {
+  if (etat !== 'arme' || enReglage) return;
+  etat = 'compte';
+  minuteur = setTimeout(() => { actualiser(); etat = 'recul'; reculer(); }, R.delai * 1000);
+}
+/* La cible est relue à chaque pas : si la vraie minute change pendant le recul, on s'arrête quand même juste. */
+function reculer() {
+  if (affichee > minute()) montrer(affichee - 1, true);
+  if (affichee > minute()) minuteur = setTimeout(reculer, R.rythme);
+  else etat = 'fini';
+}
+setInterval(actualiser, 250);
+
+/* ---------- Dessin ---------- */
+function couvrir(ctx, L, H) {
+  if (!image) {
+    const g = ctx.createLinearGradient(0, 0, L * .5, H);
+    g.addColorStop(0, '#16224f'); g.addColorStop(.5, '#5a4a8c'); g.addColorStop(1, '#d98b6a');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, L, H); return;
+  }
+  const e = Math.max(L / image.width, H / image.height), l = image.width * e, h = image.height * e;
+  ctx.drawImage(image, (L - l) / 2, (H - h) / 2, l, h);
+}
+/* Efface l'heure : la zone est remplie en prolongeant les couleurs de son contour. */
+function effacer(cv, ctx) {
+  const L = cv.width, H = cv.height, pas = Math.max(4, Math.round(L / 130));
+  const x0 = Math.round(L * .03), y0 = Math.round(H * R.zHaut / 100);
+  const nx = Math.floor(L * .94 / pas), ny = Math.floor(H * (Math.max(R.zBas, R.zHaut + 3) - R.zHaut) / 100 / pas);
+  const mini = document.createElement('canvas'); mini.width = nx; mini.height = ny;
+  const mc = mini.getContext('2d', {willReadFrequently:true});
+  mc.imageSmoothingQuality = 'high';
+  mc.drawImage(cv, x0, y0, nx * pas, ny * pas, 0, 0, nx, ny);
+  const im = mc.getImageData(0, 0, nx, ny), p = im.data;
+  for (let c = 0; c < 3; c++) {
+    const v = new Float32Array(nx * ny);
+    for (let i = 0; i < v.length; i++) v[i] = p[i * 4 + c];
+    for (let y = 1; y < ny - 1; y++) for (let x = 1; x < nx - 1; x++) {
+      const a = y / (ny - 1); v[y * nx + x] = v[x] * (1 - a) + v[(ny - 1) * nx + x] * a;
+    }
+    for (let n = 0; n < 160; n++) for (let y = 1; y < ny - 1; y++) for (let x = 1; x < nx - 1; x++) {
+      const i = y * nx + x; v[i] += 1.85 * ((v[i-1] + v[i+1] + v[i-nx] + v[i+nx]) / 4 - v[i]);
+    }
+    for (let i = 0; i < v.length; i++) p[i * 4 + c] = v[i];
+  }
+  for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) {
+    const bord = Math.min(x, nx - 1 - x, y, ny - 1 - y);
+    p[(y * nx + x) * 4 + 3] = Math.min(255, bord * 128);
+  }
+  mc.putImageData(im, 0, 0);
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(mini, x0, y0, nx * pas, ny * pas);
+}
+function peindre() {
+  const r = $('ecran').getBoundingClientRect(), d = Math.min(3, devicePixelRatio || 1);
+  for (const id of ['fond', 'calque']) {
+    const cv = $(id); cv.width = Math.round(r.width * d); cv.height = Math.round(r.height * d);
+    const ctx = cv.getContext('2d');
+    if (id === 'calque' && R.mode !== 'capture') continue;
+    couvrir(ctx, cv.width, cv.height);
+    if (id === 'fond' && R.mode === 'capture' && image) effacer(cv, ctx);
+  }
+}
+function habiller() {
+  const L = innerWidth, H = $('ecran').getBoundingClientRect().height, h = $('heure').style, d = $('date').style;
+  h.fontFamily = d.fontFamily = POLICES[R.police] || POLICES.std;
+  h.color = d.color = R.couleur; h.opacity = d.opacity = R.opacite / 100;
+  h.fontSize = L * R.hTaille / 100 + 'px'; h.fontWeight = R.hGras; h.letterSpacing = R.hEsp / 100 + 'em';
+  h.top = H * R.hY / 100 + 'px'; h.transform = `translateY(-50%) scaleY(${R.hEtire / 100})`;
+  d.fontSize = L * R.dTaille / 100 + 'px'; d.fontWeight = 600;
+  d.top = H * R.dY / 100 + 'px'; d.transform = 'translateY(-50%)';
+  const capture = R.mode === 'capture';
+  $('lampe').hidden = $('photo').hidden = capture || !R.icones;
+  $('barre').hidden = capture || !NATIF;
+  $('operateur').textContent = R.oper;
+  $('blocCapture').hidden = !capture; $('blocPhoto').hidden = capture;
+}
+
+/* ---------- Images ---------- */
+const charger = src => new Promise((ok, ko) => { const i = new Image(); i.onload = () => ok(i); i.onerror = ko; i.src = src; });
+async function importer(champ, mode) {
+  const f = champ.files[0]; champ.value = '';
+  if (!f) return;
+  const url = URL.createObjectURL(f);
+  try {
+    const i = await charger(url), e = Math.min(1, 2868 / i.height, 1.5 * 2868 / i.width);
+    const cv = document.createElement('canvas');
+    cv.width = Math.round(i.width * e); cv.height = Math.round(i.height * e);
+    cv.getContext('2d').drawImage(i, 0, 0, cv.width, cv.height);
+    let garde = false;
+    for (const q of [.93, .82, .68]) if ((garde = ecrire('image', cv.toDataURL('image/jpeg', q)))) break;
+    image = cv; R.mode = mode; sauver(); peindre(); habiller();
+    $('info').textContent = garde ? 'Image enregistrée. Ajustez l’heure ci-dessous.' : 'Image affichée, mais non enregistrée : la mémoire du navigateur est pleine ou bloquée.';
+  } catch { $('info').textContent = 'Cette image n’a pas pu être lue. Essayez avec une capture ou un JPEG.'; }
+  URL.revokeObjectURL(url);
+}
+$('fCapture').onchange = e => importer(e.target, 'capture');
+$('fPhoto').onchange = e => importer(e.target, 'photo');
+
+/* ---------- Réglages ---------- */
+const sauver = () => ecrire('reglages', JSON.stringify(R));
+const sortie = el => { const o = el.parentElement.querySelector('output'); if (o) o.textContent = el.value.replace('.', ','); };
+function remplir() {
+  document.querySelectorAll('[data-k]').forEach(el => {
+    if (el.type === 'checkbox') el.checked = R[el.dataset.k]; else el.value = R[el.dataset.k];
+    sortie(el);
+  });
+}
+let attente = 0;
+document.querySelectorAll('[data-k]').forEach(el => el.addEventListener('input', () => {
+  const k = el.dataset.k;
+  R[k] = el.type === 'checkbox' ? el.checked : el.type === 'range' ? +el.value : el.value;
+  sortie(el); sauver(); habiller(); actualiser();
+  if (k === 'zHaut' || k === 'zBas') { clearTimeout(attente); attente = setTimeout(peindre, 80); }
+  if (k === 'zone') montrerZone();
+}));
+$('comparer').oninput = e => { $('calque').style.opacity = e.target.value / 100; sortie(e.target); };
+$('defaut').onclick = () => { R = {...DEFAUT, mode:R.mode}; sauver(); remplir(); habiller(); peindre(); armer(); };
+function ouvrir() { enReglage = true; armer(); remplir(); sortie($('comparer')); $('reglages').hidden = false; }
+$('fermer').onclick = () => {
+  enReglage = false; $('reglages').hidden = true; $('info').textContent = '';
+  $('comparer').value = 0; $('calque').style.opacity = 0; $('zoneVue').style.opacity = 0;
+  ecrire('vu', '1'); armer(); veiller();
+};
+
+/* ---------- Gestes ---------- */
+function rectZone() {
+  const L = innerWidth, H = innerHeight;
+  return {bas:[0, H*2/3, L, H], bg:[0, H*.75, L*.45, H], bd:[L*.55, H*.75, L, H], tout:[0, 0, L, H]}[R.zone] || [0, H*2/3, L, H];
+}
+function montrerZone() {
+  const [a, b, c, d] = rectZone(), z = $('zoneVue'), p = $('reglages');
+  Object.assign(z.style, {left:a+'px', top:b+'px', width:c-a+'px', height:d-b+'px', opacity:1});
+  p.style.opacity = .25; clearTimeout(montrerZone.t);
+  montrerZone.t = setTimeout(() => { z.style.opacity = 0; p.style.opacity = 1; }, 1100);
+}
+let appui = 0;
+const relacher = () => clearTimeout(appui);
+$('ecran').addEventListener('pointerdown', e => {
+  e.preventDefault(); veiller();
+  if (enReglage || !e.isPrimary) return;
+  const x = e.clientX, y = e.clientY, coin = 110;
+  if (y < coin && (x < coin || x > innerWidth - coin)) {
+    clearTimeout(appui); appui = setTimeout(x < coin ? armer : ouvrir, 1500); return;
+  }
+  const [a, b, c, d] = rectZone();
+  if (x >= a && x <= c && y >= b && y <= d) declencher();
+});
+addEventListener('pointerup', relacher); addEventListener('pointercancel', relacher);
+for (const n of ['contextmenu', 'gesturestart', 'dblclick', 'selectstart']) $('ecran').addEventListener(n, e => e.preventDefault());
+
+/* ---------- Écran allumé ---------- */
+let verrou = null;
+async function veiller() {
+  if (NATIF || !navigator.wakeLock || document.hidden || (verrou && !verrou.released)) return;
+  try { verrou = await navigator.wakeLock.request('screen'); } catch {}
+}
+/* Chaque retour dans l'app vaut une nouvelle ouverture. */
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { clearTimeout(minuteur); return; }
+  armer(); veiller();
+});
+addEventListener('resize', () => { peindre(); habiller(); });
+
+(async () => {
+  habiller(); armer(); peindre(); veiller();
+  const src = lire('image');
+  if (src) { try { image = await charger(src); peindre(); } catch {} }
+  if (!lire('vu')) ouvrir();
+})();
+})();
+</script>
+</body>
+</html>
